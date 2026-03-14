@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Halda Twinmaster UK</title>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bezel-color: #121212;
+            --counter-bg: #000000;
+            --digit-color: #f0f0f0;
+            --mechanical-red: #cc0000;
+        }
+
+        body {
+            background-color: #ffffff; 
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Courier Prime', monospace;
+        }
+
+        /* 3D Halda Body */
+        .halda-case {
+            width: 310px;
+            background: var(--bezel-color);
+            background-image: 
+                radial-gradient(circle, #1a1a1a 1px, transparent 1px),
+                linear-gradient(45deg, #111 25%, transparent 25%);
+            background-size: 4px 4px;
+            padding: 35px 25px;
+            border-radius: 12px;
+            text-align: center;
+            border-top: 2px solid #333;
+            border-left: 2px solid #222;
+            border-right: 8px solid #080808;
+            border-bottom: 10px solid #050505;
+            box-shadow: 15px 20px 35px rgba(0,0,0,0.3), inset 0 0 15px #000;
+            transform: perspective(1000px) rotateX(2deg);
+        }
+
+        .brand {
+            font-size: 26px;
+            letter-spacing: 4px;
+            margin-bottom: 25px;
+            color: #888;
+            text-transform: lowercase;
+            text-shadow: 2px 2px 2px #000;
+        }
+
+        .display {
+            background: var(--counter-bg);
+            padding: 12px 8px;
+            border: 3px solid #222;
+            border-bottom: 1px solid #444;
+            border-radius: 4px;
+            display: flex;
+            justify-content: center;
+            gap: 4px;
+            box-shadow: inset 0 8px 10px rgba(0,0,0,0.9);
+            margin-bottom: 10px;
+        }
+
+        .digit-box {
+            width: 36px;
+            height: 45px;
+            background: linear-gradient(#111, #1a1a1a, #111);
+            border-right: 1px solid #000;
+            font-size: 34px;
+            color: var(--digit-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .decimal-box { color: var(--mechanical-red); }
+
+        .unit-label { font-size: 10px; color: #555; margin-bottom: 15px; text-transform: uppercase; }
+
+        .controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+
+        .knob-container { display: flex; flex-direction: column; align-items: center; width: 60px;}
+
+        .knob {
+            width: 44px;
+            height: 44px;
+            background: radial-gradient(circle, #444, #111);
+            border-radius: 50%;
+            border: 2px solid #222;
+            cursor: pointer;
+            box-shadow: 4px 4px 8px #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 12px;
+            transition: 0.1s;
+        }
+
+        /* Central Simulation Button */
+        .sim-knob {
+            width: 34px;
+            height: 34px;
+            background: radial-gradient(circle, #333, #000);
+            border-radius: 50%;
+            border: 2px solid #222;
+            cursor: pointer;
+            box-shadow: 2px 2px 5px #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 9px;
+            color: #555;
+            font-weight: bold;
+            transition: 0.3s;
+        }
+
+        .sim-active {
+            color: #00ff00;
+            border-color: #00ff00;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.4);
+        }
+
+        .label { font-size: 9px; margin-top: 6px; font-weight: bold; color: #666; }
+
+        .status-bar { font-size: 11px; color: #2ecc71; margin-top: 15px; font-weight: bold; }
+
+        #cal-ui { margin-top: 20px; background: #000; padding: 10px; border-radius: 5px; display: none; color: white;}
+    </style>
+</head>
+<body>
+
+<div class="halda-case">
+    <div class="brand">halda</div>
+
+    <div class="display" id="trip-1">
+        <div class="digit-box">0</div><div class="digit-box">0</div><div class="digit-box">0</div>
+        <div class="digit-box">0</div><div class="digit-box decimal-box">0</div>
+    </div>
+    <div class="unit-label">Miles (Trip 1)</div>
+    
+    <div class="controls">
+        <div class="knob-container">
+            <div class="knob" onclick="resetCounter(1)">0</div>
+            <div class="label">RESET</div>
+        </div>
+        <div class="knob-container">
+            <div class="knob" onclick="toggleCal()">CAL</div>
+            <div class="label">T-GEAR</div>
+        </div>
+    </div>
+
+    <div class="display" id="trip-2">
+        <div class="digit-box">0</div><div class="digit-box">0</div><div class="digit-box">0</div>
+        <div class="digit-box">0</div><div class="digit-box decimal-box">0</div>
+    </div>
+    <div class="unit-label">Miles (Trip 2)</div>
+
+    <div class="controls">
+        <div class="knob-container">
+            <div class="knob" onclick="resetCounter(2)">0</div>
+            <div class="label">RESET</div>
+        </div>
+        
+        <div class="knob-container">
+            <div class="sim-knob" id="sim-toggle" onclick="toggleSim()">SIM</div>
+            <div class="label">30 MPH</div>
+        </div>
+
+        <div class="knob-container">
+            <div class="knob" id="mode-btn" onclick="toggleDirection()">+</div>
+            <div class="label">DIR</div>
+        </div>
+    </div>
+
+    <div class="status-bar" id="gps-status">GPS Inactive</div>
+
+    <div id="cal-ui">
+        <label style="font-size: 11px;">T-GEAR Factor:</label><br>
+        <input type="number" id="t-gear" value="1.000" step="0.001" style="width: 70px; background: #222; color: #0f0; border: 1px solid #444;">
+    </div>
+</div>
+
+<script>
+    let dist1 = 0, dist2 = 0;
+    let direction = 1;
+    let simInterval = null;
+
+    function updateDisplay(id, val) {
+        const str = Math.abs(val).toFixed(2).padStart(6, '0').replace('.', '');
+        const boxes = document.querySelectorAll(`#trip-${id} .digit-box`);
+        str.split('').slice(0, 5).forEach((char, i) => { boxes[i].innerText = char; });
+    }
+
+    function resetCounter(id) {
+        if (id === 1) dist1 = 0; else dist2 = 0;
+        updateDisplay(id, 0);
+    }
+
+    function toggleDirection() {
+        direction *= -1;
+        document.getElementById('mode-btn').innerText = direction === 1 ? '+' : '-';
+    }
+
+    function toggleCal() {
+        const ui = document.getElementById('cal-ui');
+        ui.style.display = ui.style.display === 'block' ? 'none' : 'block';
+    }
+
+    function toggleSim() {
+        const btn = document.getElementById('sim-toggle');
+        const tGear = parseFloat(document.getElementById('t-gear').value) || 1;
+
+        if (simInterval) {
+            clearInterval(simInterval);
+            simInterval = null;
+            btn.classList.remove('sim-active');
+            document.getElementById('gps-status').innerText = "GPS Inactive";
+        } else {
+            btn.classList.add('sim-active');
+            document.getElementById('gps-status').innerText = "Simulating 30mph...";
+            
+            // 30mph = 0.00833 miles per sec. 
+            // In 100ms interval, that is 0.000833 miles.
+            const baseStep = 0.0008333;
+            
+            simInterval = setInterval(() => {
+                const adjustedStep = baseStep * tGear * direction;
+                dist1 += adjustedStep;
+                dist2 += adjustedStep;
+                updateDisplay(1, dist1);
+                updateDisplay(2, dist2);
+            }, 100);
+        }
+    }
+
+    // Real GPS logic remains standard
+    navigator.geolocation.watchPosition(pos => {
+        if (!simInterval) {
+            document.getElementById('gps-status').innerText = `GPS Active (±${Math.round(pos.coords.accuracy)}m)`;
+            // Logic for real distance tracking here...
+        }
+    }, null, { enableHighAccuracy: true });
+
+</script>
+</body>
+</html>
