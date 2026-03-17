@@ -24,7 +24,6 @@
             font-family: 'Courier Prime', monospace;
         }
 
-        /* 3D Halda Body */
         .halda-case {
             width: 310px;
             background: var(--bezel-color);
@@ -83,7 +82,7 @@
 
         .controls { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 
-        .knob-container { display: flex; flex-direction: column; align-items: center; width: 60px;}
+        .knob-container { display: flex; flex-direction: column; align-items: center; width: 65px;}
 
         .knob {
             width: 44px;
@@ -101,7 +100,6 @@
             transition: 0.1s;
         }
 
-        /* Central Simulation Button */
         .sim-knob {
             width: 34px;
             height: 34px;
@@ -177,7 +175,7 @@
         </div>
     </div>
 
-    <div class="status-bar" id="gps-status">GPS Inactive</div>
+    <div class="status-bar" id="gps-status">Awaiting GPS...</div>
 
     <div id="cal-ui">
         <label style="font-size: 11px;">T-GEAR Factor:</label><br>
@@ -189,11 +187,27 @@
     let dist1 = 0, dist2 = 0;
     let direction = 1;
     let simInterval = null;
+    let lastPos = null;
+    let wakeLock = null;
+
+    // Wake Lock to keep screen on
+    async function requestWakeLock() {
+        try {
+            if ('wakeLock' in navigator) {
+                wakeLock = await navigator.wakeLock.request('screen');
+            }
+        } catch (err) {
+            console.log("Wake Lock error:", err);
+        }
+    }
+    requestWakeLock();
 
     function updateDisplay(id, val) {
         const str = Math.abs(val).toFixed(2).padStart(6, '0').replace('.', '');
         const boxes = document.querySelectorAll(`#trip-${id} .digit-box`);
-        str.split('').slice(0, 5).forEach((char, i) => { boxes[i].innerText = char; });
+        str.split('').slice(0, 5).forEach((char, i) => { 
+            if(boxes[i]) boxes[i].innerText = char; 
+        });
     }
 
     function resetCounter(id) {
@@ -214,20 +228,15 @@
     function toggleSim() {
         const btn = document.getElementById('sim-toggle');
         const tGear = parseFloat(document.getElementById('t-gear').value) || 1;
-
         if (simInterval) {
             clearInterval(simInterval);
             simInterval = null;
             btn.classList.remove('sim-active');
-            document.getElementById('gps-status').innerText = "GPS Inactive";
+            document.getElementById('gps-status').innerText = "GPS Tracking Active";
         } else {
             btn.classList.add('sim-active');
             document.getElementById('gps-status').innerText = "Simulating 30mph...";
-            
-            // 30mph = 0.00833 miles per sec. 
-            // In 100ms interval, that is 0.000833 miles.
-            const baseStep = 0.0008333;
-            
+            const baseStep = 0.0008333; 
             simInterval = setInterval(() => {
                 const adjustedStep = baseStep * tGear * direction;
                 dist1 += adjustedStep;
@@ -238,14 +247,43 @@
         }
     }
 
-    // Real GPS logic remains standard
-    navigator.geolocation.watchPosition(pos => {
-        if (!simInterval) {
-            document.getElementById('gps-status').innerText = `GPS Active (±${Math.round(pos.coords.accuracy)}m)`;
-            // Logic for real distance tracking here...
-        }
-    }, null, { enableHighAccuracy: true });
+    function calculateDistance(lat1, lon1, lat2, lon2) {
+        const R = 3958.8; 
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                  Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+        return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+    }
 
+    navigator.geolocation.watchPosition(pos => {
+        const tGear = parseFloat(document.getElementById('t-gear').value) || 1;
+        document.getElementById('gps-status').innerText = `GPS Active (±${Math.round(pos.coords.accuracy)}m)`;
+
+        if (lastPos && !simInterval) {
+            const d = calculateDistance(
+                lastPos.coords.latitude, lastPos.coords.longitude,
+                pos.coords.latitude, pos.coords.longitude
+            );
+
+            // Lowered threshold to 0.0003 miles (approx 0.5 meters) for better response
+            if (d > 0.0003) {
+                const movement = d * tGear * direction;
+                dist1 += movement;
+                dist2 += movement;
+                updateDisplay(1, dist1);
+                updateDisplay(2, dist2);
+            }
+        }
+        lastPos = pos;
+    }, err => {
+        document.getElementById('gps-status').innerText = "GPS Error: Check Location Settings";
+        document.getElementById('gps-status').style.color = "red";
+    }, { 
+        enableHighAccuracy: true,
+        maximumAge: 0,
+        timeout: 10000 
+    });
 </script>
 </body>
 </html>
