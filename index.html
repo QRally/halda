@@ -24,6 +24,7 @@
             font-family: 'Courier Prime', monospace;
         }
 
+        /* 3D Halda Body */
         .halda-case {
             width: 310px;
             background: var(--bezel-color);
@@ -188,24 +189,25 @@
     let direction = 1;
     let simInterval = null;
     let lastPos = null;
-    let wakeLock = null;
 
-    // Wake Lock to keep screen on
+    // Wake Lock
     async function requestWakeLock() {
-        try {
-            if ('wakeLock' in navigator) {
-                wakeLock = await navigator.wakeLock.request('screen');
-            }
-        } catch (err) {
-            console.log("Wake Lock error:", err);
-        }
+        try { if ('wakeLock' in navigator) { await navigator.wakeLock.request('screen'); } } catch (err) {}
     }
-    requestWakeLock();
+    document.addEventListener('click', requestWakeLock, { once: true });
 
+    // AUTHENTIC DISPLAY LOGIC (Tenths only)
     function updateDisplay(id, val) {
-        const str = Math.abs(val).toFixed(2).padStart(6, '0').replace('.', '');
+        const miles = Math.abs(val);
+        // Step 1: Format to 1 decimal point (tenths) and strip the dot. 
+        // Example: 0.5 miles -> "0.5" -> "05"
+        const formatted = miles.toFixed(1).replace('.', '').padStart(5, '0');
+        
+        // Step 2: Slice to ensure we only have the last 5 characters
+        const displayStr = formatted.slice(-5);
+        
         const boxes = document.querySelectorAll(`#trip-${id} .digit-box`);
-        str.split('').slice(0, 5).forEach((char, i) => { 
+        displayStr.split('').forEach((char, i) => { 
             if(boxes[i]) boxes[i].innerText = char; 
         });
     }
@@ -261,12 +263,7 @@
         document.getElementById('gps-status').innerText = `GPS Active (±${Math.round(pos.coords.accuracy)}m)`;
 
         if (lastPos && !simInterval) {
-            const d = calculateDistance(
-                lastPos.coords.latitude, lastPos.coords.longitude,
-                pos.coords.latitude, pos.coords.longitude
-            );
-
-            // Lowered threshold to 0.0003 miles (approx 0.5 meters) for better response
+            const d = calculateDistance(lastPos.coords.latitude, lastPos.coords.longitude, pos.coords.latitude, pos.coords.longitude);
             if (d > 0.0003) {
                 const movement = d * tGear * direction;
                 dist1 += movement;
@@ -277,13 +274,8 @@
         }
         lastPos = pos;
     }, err => {
-        document.getElementById('gps-status').innerText = "GPS Error: Check Location Settings";
-        document.getElementById('gps-status').style.color = "red";
-    }, { 
-        enableHighAccuracy: true,
-        maximumAge: 0,
-        timeout: 10000 
-    });
+        document.getElementById('gps-status').innerText = "GPS Error";
+    }, { enableHighAccuracy: true, maximumAge: 0 });
 </script>
 </body>
 </html>
