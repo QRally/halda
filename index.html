@@ -19,14 +19,16 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
             font-family: 'Courier Prime', monospace;
         }
 
         /* 3D Halda Body */
         .halda-case {
-            width: 310px;
+            width: 370px;
+            max-width: 100%;
+            box-sizing: border-box;
             background: var(--bezel-color);
             background-image: 
                 radial-gradient(circle, #1a1a1a 1px, transparent 1px),
@@ -101,29 +103,6 @@
             transition: 0.1s;
         }
 
-        .sim-knob {
-            width: 34px;
-            height: 34px;
-            background: radial-gradient(circle, #333, #000);
-            border-radius: 50%;
-            border: 2px solid #222;
-            cursor: pointer;
-            box-shadow: 2px 2px 5px #000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 9px;
-            color: #555;
-            font-weight: bold;
-            transition: 0.3s;
-        }
-
-        .sim-active {
-            color: #00ff00;
-            border-color: #00ff00;
-            box-shadow: 0 0 10px rgba(0, 255, 0, 0.4);
-        }
-
         .label { font-size: 9px; margin-top: 6px; font-weight: bold; color: #666; }
 
         .status-bar { font-size: 11px; color: #2ecc71; margin-top: 15px; font-weight: bold; }
@@ -166,45 +145,60 @@
         </div>
         
         <div class="knob-container">
-            <div class="sim-knob" id="sim-toggle" onclick="toggleSim()">SIM</div>
-            <div class="label">30 MPH</div>
-        </div>
-
-        <div class="knob-container">
             <div class="knob" id="mode-btn" onclick="toggleDirection()">+</div>
             <div class="label">DIR</div>
         </div>
     </div>
 
     <div class="status-bar" id="gps-status">Awaiting GPS...</div>
+    <div class="status-bar" id="wake-status">Tap to keep screen on</div>
 
     <div id="cal-ui">
         <label style="font-size: 11px;">T-GEAR Factor:</label><br>
-        <input type="number" id="t-gear" value="1.000" step="0.001" style="width: 70px; background: #222; color: #0f0; border: 1px solid #444;">
+        <input type="number" id="t-gear" value="1.000" step="0.001" min="0.001" style="width: 70px; background: #222; color: #0f0; border: 1px solid #444;">
     </div>
 </div>
 
 <script>
     let dist1 = 0, dist2 = 0;
     let direction = 1;
-    let simInterval = null;
     let lastPos = null;
 
-    // Wake Lock
-    async function requestWakeLock() {
-        try { if ('wakeLock' in navigator) { await navigator.wakeLock.request('screen'); } } catch (err) {}
+    // Wake Lock: the browser drops it whenever the page is hidden, so re-request it
+    let wakeLock = null;
+    let wakePending = false;
+
+    function setWakeStatus(text) {
+        document.getElementById('wake-status').innerText = text;
     }
-    document.addEventListener('click', requestWakeLock, { once: true });
+
+    async function requestWakeLock() {
+        if (!('wakeLock' in navigator)) { setWakeStatus('Screen lock not supported'); return; }
+        if (wakeLock || wakePending || document.visibilityState !== 'visible') return;
+        wakePending = true;
+        try {
+            const lock = await navigator.wakeLock.request('screen');
+            wakeLock = lock;
+            setWakeStatus('Screen stays on');
+            lock.addEventListener('release', () => {
+                wakeLock = null;
+                setWakeStatus('Tap to keep screen on');
+            });
+        } catch (err) {
+            setWakeStatus('Tap to keep screen on');
+        } finally {
+            wakePending = false;
+        }
+    }
+    document.addEventListener('click', requestWakeLock);
+    document.addEventListener('visibilitychange', requestWakeLock);
+    requestWakeLock();
 
     // AUTHENTIC DISPLAY LOGIC (Tenths only)
     function updateDisplay(id, val) {
-        const miles = Math.abs(val);
-        // Step 1: Format to 1 decimal point (tenths) and strip the dot. 
-        // Example: 0.5 miles -> "0.5" -> "05"
-        const formatted = miles.toFixed(1).replace('.', '').padStart(5, '0');
-        
-        // Step 2: Slice to ensure we only have the last 5 characters
-        const displayStr = formatted.slice(-5);
+        // Whole tenths only, wrapping like a mechanical counter: 0000.0 back 0.1 = 9999.9
+        const tenths = Math.floor(val * 10 + 1e-6);
+        const displayStr = String(((tenths % 100000) + 100000) % 100000).padStart(5, '0');
         
         const boxes = document.querySelectorAll(`#trip-${id} .digit-box`);
         displayStr.split('').forEach((char, i) => { 
@@ -212,9 +206,32 @@
         });
     }
 
+    // Remember trips and T-gear across page reloads
+    const STORE_KEY = 'halda-twinmaster';
+
+    function saveState() {
+        try {
+            const tGear = document.getElementById('t-gear').value;
+            localStorage.setItem(STORE_KEY, JSON.stringify({ dist1, dist2, tGear }));
+        } catch (err) {}
+    }
+
+    function loadState() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+            if (!saved) return;
+            dist1 = Number(saved.dist1) || 0;
+            dist2 = Number(saved.dist2) || 0;
+            if (parseFloat(saved.tGear) > 0) document.getElementById('t-gear').value = saved.tGear;
+        } catch (err) {}
+        updateDisplay(1, dist1);
+        updateDisplay(2, dist2);
+    }
+
     function resetCounter(id) {
         if (id === 1) dist1 = 0; else dist2 = 0;
         updateDisplay(id, 0);
+        saveState();
     }
 
     function toggleDirection() {
@@ -227,28 +244,6 @@
         ui.style.display = ui.style.display === 'block' ? 'none' : 'block';
     }
 
-    function toggleSim() {
-        const btn = document.getElementById('sim-toggle');
-        const tGear = parseFloat(document.getElementById('t-gear').value) || 1;
-        if (simInterval) {
-            clearInterval(simInterval);
-            simInterval = null;
-            btn.classList.remove('sim-active');
-            document.getElementById('gps-status').innerText = "GPS Tracking Active";
-        } else {
-            btn.classList.add('sim-active');
-            document.getElementById('gps-status').innerText = "Simulating 30mph...";
-            const baseStep = 0.0008333; 
-            simInterval = setInterval(() => {
-                const adjustedStep = baseStep * tGear * direction;
-                dist1 += adjustedStep;
-                dist2 += adjustedStep;
-                updateDisplay(1, dist1);
-                updateDisplay(2, dist2);
-            }, 100);
-        }
-    }
-
     function calculateDistance(lat1, lon1, lat2, lon2) {
         const R = 3958.8; 
         const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -258,24 +253,57 @@
         return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
     }
 
-    navigator.geolocation.watchPosition(pos => {
-        const tGear = parseFloat(document.getElementById('t-gear').value) || 1;
-        document.getElementById('gps-status').innerText = `GPS Active (±${Math.round(pos.coords.accuracy)}m)`;
+    function getTGear() {
+        const value = parseFloat(document.getElementById('t-gear').value);
+        return value > 0 ? value : 1;
+    }
 
-        if (lastPos && !simInterval) {
-            const d = calculateDistance(lastPos.coords.latitude, lastPos.coords.longitude, pos.coords.latitude, pos.coords.longitude);
-            if (d > 0.0003) {
-                const movement = d * tGear * direction;
-                dist1 += movement;
-                dist2 += movement;
-                updateDisplay(1, dist1);
-                updateDisplay(2, dist2);
-            }
+    function setGpsStatus(text) {
+        document.getElementById('gps-status').innerText = text;
+    }
+
+    function onPosition(pos) {
+        const { latitude, longitude, accuracy, speed } = pos.coords;
+
+        if (accuracy > 50) {
+            setGpsStatus(`Weak GPS (±${Math.round(accuracy)}m)`);
+            return;
         }
-        lastPos = pos;
-    }, err => {
-        document.getElementById('gps-status').innerText = "GPS Error";
-    }, { enableHighAccuracy: true, maximumAge: 0 });
+        setGpsStatus(`GPS Active (±${Math.round(accuracy)}m)`);
+
+        if (!lastPos) { lastPos = pos; return; }
+
+        // Standing still: ignore GPS wander (speed is in metres per second)
+        if (speed !== null && speed < 0.5) return;
+
+        const d = calculateDistance(lastPos.coords.latitude, lastPos.coords.longitude, latitude, longitude);
+        const minMetres = Math.max(5, Math.min(accuracy / 2, 15));
+
+        // lastPos only moves when distance is counted, so slow driving still adds up
+        if (d * 1609.344 >= minMetres) {
+            const movement = d * getTGear() * direction;
+            dist1 += movement;
+            dist2 += movement;
+            updateDisplay(1, dist1);
+            updateDisplay(2, dist2);
+            lastPos = pos;
+            saveState();
+        }
+    }
+
+    function onGpsError(err) {
+        const messages = { 1: 'Location permission denied', 2: 'GPS signal unavailable', 3: 'GPS timed out' };
+        setGpsStatus(messages[err.code] || 'GPS Error');
+    }
+
+    document.getElementById('t-gear').addEventListener('input', saveState);
+    loadState();
+
+    if ('geolocation' in navigator) {
+        navigator.geolocation.watchPosition(onPosition, onGpsError, { enableHighAccuracy: true, maximumAge: 0 });
+    } else {
+        setGpsStatus('GPS not supported');
+    }
 </script>
 </body>
 </html>
